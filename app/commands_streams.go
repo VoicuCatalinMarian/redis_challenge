@@ -141,8 +141,21 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 
 		entry := value.(ValueWithExpiry).Value.([]Stream)
 
-		msBegin, seqBegin := parseStreamID(begin)
-		msEnd, seqEnd := parseStreamID(end)
+		var msBegin, seqBegin, msEnd, seqEnd int64
+
+		if begin == "-" {
+			msBegin = 0
+			seqBegin = 0
+		} else {
+			msBegin, seqBegin = parseStreamID(begin)
+		}
+
+		if end == "+" {
+			msEnd = 0
+			seqEnd = 0
+		} else {
+			msEnd, seqEnd = parseStreamID(end)
+		}
 
 		var result []any
 		for _, e := range entry {
