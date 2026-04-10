@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"math"
 )
 
 func handleStreamCommands(command string, parts []string, conn net.Conn, store *sync.Map) {
@@ -151,8 +152,8 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 		}
 
 		if end == "+" {
-			msEnd = 0
-			seqEnd = 0
+			msEnd = math.MaxInt64
+			seqEnd = math.MaxInt64
 		} else {
 			msEnd, seqEnd = parseStreamID(end)
 		}
