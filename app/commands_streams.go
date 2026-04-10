@@ -129,7 +129,36 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 		conn.Write([]byte(ToBulkString(ID)))
 
 	case "XRANGE":
-		
+		key := parts[4]
+		begin := parts[6]
+		end := parts[8]
+
+		var entry []Stream
+		value, ok := store.Load(key)
+		if ok {
+			entry = value.(ValueWithExpiry).Value.([]Stream)
+		}
+
+		msBegin, seqBegin := parseStreamID(begin)
+		msEnd, seqEnd := parseStreamID(end)
+
+		var result []Stream
+		for _, e := range entry {
+			ms, seq := parseStreamID(e.ID)
+			if (ms > msBegin || (ms == msBegin && seq >= seqBegin)) && (ms < msEnd || (ms == msEnd && seq <= seqEnd)) {
+				result = append(result, e)
+			}
+		}
+			
+		response := fmt.Sprintf("*%d\r\n", len(result))
+		for _, e := range result {
+			response += fmt.Sprintf("*2\r\n$%d\r\n%s\r\n*%d\r\n", len(e.ID), e.ID, len(e.Field)*2)
+			for k, v := range e.Field {
+				response += fmt.Sprintf("$%d\r\n%s\r\n$%d\r\n%s\r\n", len(k), k, len(v), v)
+			}
+		}
+		conn.Write([]byte(response))
+
 
 	case "XREAD":
 
