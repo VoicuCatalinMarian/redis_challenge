@@ -208,7 +208,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			return
 		}
 
-		response := []any{[]any{key, entry},}
+		response := []any{[]any{key, result},}
 		
 		conn.Write([]byte(ToArray(response)))
 	}
