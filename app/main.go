@@ -4,26 +4,77 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
+	"sync"
 )
 
-// Ensures gofmt doesn't remove the "net" and "os" imports in stage 1 (feel free to remove this!)
-var _ = net.Listen
-var _ = os.Exit
-
 func main() {
-	// You can use print statements as follows for debugging, they'll be visible when running tests.
-	fmt.Println("Logs from your program will appear here!")
 
-	// Uncomment the code below to pass the first stage
-	//
-	l, err := net.Listen("tcp", "0.0.0.0:6379")
-	if err != nil {
-		fmt.Println("Failed to bind to port 6379")
-		os.Exit(1)
+	var store sync.Map
+
+	defaultUser := &User{
+		Name: "default",
+		NoPass: true,
+		Passwords: []string{},
 	}
-	_, err = l.Accept()
-	if err != nil {
-		fmt.Println("Error accepting connection: ", err.Error())
+
+    listener, err := net.Listen("tcp", "0.0.0.0:6379")
+    if err != nil {
+        fmt.Println("Error listening:", err)
 		os.Exit(1)
+    }
+
+    defer listener.Close()
+
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			fmt.Println("Error accepting connection:", err)
+			os.Exit(1)
+		}
+
+		go handleConnection(conn, &store, defaultUser)
 	}
+    
+}
+
+func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
+    defer conn.Close()
+    authenticated := currentUser.NoPass
+
+    for {
+        buffer := make([]byte, 1024)
+        n, err := conn.Read(buffer)
+        if err != nil { return }
+
+        parts := strings.Split(string(buffer[:n]), "\r\n")
+        if len(parts) < 3 { continue }
+        
+        command := strings.ToUpper(parts[2])
+
+        if !authenticated && command != "AUTH" {
+            conn.Write([]byte("-NOAUTH Authentication required.\r\n"))
+            continue
+        }
+
+        switch command {
+        case "PING", "ECHO", "SET", "GET":
+            handleBaseCommands(command, parts, conn, store)
+            
+        case "AUTH", "ACL":
+            ok := handleAuthCommands(command, parts, conn, currentUser)
+            if command == "AUTH" && ok {
+                authenticated = true
+            }
+
+        case "RPUSH", "LPUSH", "LPOP", "LLEN", "LRANGE", "BLPOP":
+            handleListCommands(command, parts, conn, store)
+
+		case "TYPE", "XADD", "XRANGE", "XREAD":
+			handleStreamCommands(command, parts, conn, store)
+
+        default:
+            conn.Write([]byte("-ERR unknown command\r\n"))
+        }
+    }
 }
