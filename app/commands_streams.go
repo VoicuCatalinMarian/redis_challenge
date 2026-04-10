@@ -181,7 +181,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 
 		value, ok := store.Load(key)
 		if !ok {
-			conn.Write([]byte(ToArray([]any{})))
+			conn.Write([]byte("$-1\r\n"))
 			return
 		}
 
@@ -193,7 +193,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 		for _, e := range entry {
 			ms, seq := parseStreamID(e.ID)
 
-			if (ms > msStart || (ms == msStart && seq >= seqStart)) {
+			if (ms > msStart || (ms == msStart && seq > seqStart)) {
 				var field []any
 				for k, v := range e.Field {
 					field = append(field, k, v)
@@ -203,7 +203,13 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			}
 		}
 
+		if len(result) == 0 {
+			conn.Write([]byte("$-1\r\n"))
+			return
+		}
+
+		response := []any{[]any{key, entry},}
 		
-		conn.Write([]byte(ToArray(result)))
+		conn.Write([]byte(ToArray(response)))
 	}
 }
