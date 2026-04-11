@@ -176,40 +176,57 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 
 
 	case "XREAD":
-		key := parts[6]
-		ID := parts[8]
+		option := parts[4]
+		switch option {
+		case "STREAMS":
+			n := (len(parts) - 6) / 2
 
-		value, ok := store.Load(key)
-		if !ok {
-			conn.Write([]byte("$-1\r\n"))
-			return
-		}
+			var response []any
 
-		entry := value.(ValueWithExpiry).Value.([]Stream)
+			for i := 0; i < n ; i += 2 {
+				key := parts[6 + i]
+				ID := parts[6 + i + n]
 
-		msStart, seqStart := parseStreamID(ID)
-
-		var result []any
-		for _, e := range entry {
-			ms, seq := parseStreamID(e.ID)
-
-			if (ms > msStart || (ms == msStart && seq > seqStart)) {
-				var field []any
-				for k, v := range e.Field {
-					field = append(field, k, v)
+				value, ok := store.Load(key)
+				if !ok {
+					conn.Write([]byte("$-1\r\n"))
+					return
 				}
 
-				result = append(result, []any{e.ID, field})
+				entry := value.(ValueWithExpiry).Value.([]Stream)
+
+				msStart, seqStart := parseStreamID(ID)
+
+				var result []any
+
+				for _, e := range entry {
+					ms, seq := parseStreamID(e.ID)
+
+					if (ms > msStart || (ms == msStart && seq > seqStart)) {
+						var field []any
+						for k, v := range e.Field {
+							field = append(field, k, v)
+						}
+
+						result = append(result, []any{e.ID, field})
+					}
+				}
+
+				if len(result) > 0 {
+					response = append(response, []any{key, result})
+				}
 			}
-		}
 
-		if len(result) == 0 {
-			conn.Write([]byte("$-1\r\n"))
-			return
-		}
 
-		response := []any{[]any{key, result},}
-		
-		conn.Write([]byte(ToArray(response)))
+			if len(response) == 0 {
+				conn.Write([]byte("$-1\r\n"))
+				return
+			}
+
+			conn.Write([]byte(ToArray(response)))
+			
+		case "BLOCK":
+
+		}
 	}
 }
