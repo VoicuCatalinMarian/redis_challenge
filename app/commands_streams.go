@@ -189,9 +189,9 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 
 				value, ok := store.Load(key)
 				if !ok {
-					// conn.Write([]byte("$-1\r\n"))
-					// return
-					continue
+					conn.Write([]byte("$-1\r\n"))
+					return
+					// continue
 				}
 
 				entry := value.(ValueWithExpiry).Value.([]Stream)
