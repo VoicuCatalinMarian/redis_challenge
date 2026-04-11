@@ -179,53 +179,56 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 		option := parts[4]
 		switch option {
 		case "STREAMS":
-			n := (len(parts) - 6) / 2
+			start := 6
+			remaining := len(parts) - start
 
-			var response []any
+			// număr de perechi (key, id)
+			n := remaining / 4
 
-			for i := 0; i < n ; i++ {
-				key := parts[6 + i]
-				ID := parts[6 + i + n]
+			var result []any
+
+			for i := 0; i < n; i++ {
+				key := parts[start + i*2]
+				id := parts[start + (i+n)*2]
 
 				value, ok := store.Load(key)
 				if !ok {
-					// conn.Write([]byte("$-1\r\n"))
-					// return
 					continue
 				}
 
-				entry := value.(ValueWithExpiry).Value.([]Stream)
+				stream := value.(ValueWithExpiry).Value.([]Stream)
 
-				msStart, seqStart := parseStreamID(ID)
+				msStart, seqStart := parseStreamID(id)
 
-				var result []any
+				var entries []any
 
-				for _, e := range entry {
+				for _, e := range stream {
 					ms, seq := parseStreamID(e.ID)
 
-					if (ms > msStart || (ms == msStart && seq > seqStart)) {
-						var field []any
+					// STRICT mai mare
+					if (ms > msStart) || (ms == msStart && seq > seqStart) {
+						var fields []any
 						for k, v := range e.Field {
-							field = append(field, k, v)
+							fields = append(fields, k, v)
 						}
 
-						result = append(result, []any{e.ID, field})
+						entries = append(entries, []any{e.ID, fields})
 					}
 				}
 
-				if len(result) > 0 {
-					response = append(response, []any{key, result})
+				// doar dacă stream-ul are rezultate
+				if len(entries) > 0 {
+					result = append(result, []any{key, entries})
 				}
 			}
 
-
-			if len(response) == 0 {
+			// dacă niciun stream nu are rezultate → nil
+			if len(result) == 0 {
 				conn.Write([]byte("$-1\r\n"))
 				return
 			}
 
-			conn.Write([]byte(ToArray(response)))
-			
+			conn.Write([]byte(ToArray(result)))
 		case "BLOCK":
 
 		}
