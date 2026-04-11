@@ -183,7 +183,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 
 			var response []any
 
-			for i := 0; i < n ; i += 2 {
+			for i := 0; i < n ; i++ {
 				key := parts[6 + i]
 				ID := parts[6 + i + n]
 
