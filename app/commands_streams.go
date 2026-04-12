@@ -238,7 +238,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			conn.Write([]byte(ToArray(response)))
 			
 		case "BLOCK":
-			timeout := parts [6]
+			timeout := parts[6]
 			key := parts[8]
 			ID := parts[10]
 
@@ -287,6 +287,22 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			StreamBlManager.Mu.Lock()
 			StreamBlManager.Waiting[key] = append(StreamBlManager.Waiting[key], ch)
 			StreamBlManager.Mu.Unlock()
+
+			result = read()
+			if len(result) > 0 {
+				StreamBlManager.Mu.Lock()
+					waiters := StreamBlManager.Waiting[key]					
+					for i, w := range waiters {
+						if w == ch {
+							StreamBlManager.Waiting[key] = append(waiters[:i], waiters[i+1:]...)
+							break
+						}
+					}
+					StreamBlManager.Mu.Unlock()
+				response = append(response, []any{key, result})
+				conn.Write([]byte(ToArray(response)))
+				return
+			}
 
 			if timeoutSec == 0 {
 				<- ch
