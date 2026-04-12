@@ -127,6 +127,17 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			Type: "stream",
 		})
 
+		StreamBlManager.Mu.Lock()
+		waiters := StreamBlManager.Waiting[key]
+		for _, ch := range waiters {
+			select {
+			case ch <- struct{}{}:
+			default:
+			}
+		}
+		StreamBlManager.Waiting[key] = nil
+		StreamBlManager.Mu.Unlock()
+
 		conn.Write([]byte(ToBulkString(ID)))
 
 	case "XRANGE":
@@ -227,7 +238,76 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			conn.Write([]byte(ToArray(response)))
 			
 		case "BLOCK":
+			timeout := parts [6]
+			key := parts[8]
+			ID := parts[10]
 
+			_ = timeout
+
+			var response []any
+			var result []any
+
+			value, ok := store.Load(key)
+			if ok {
+				entry := value.(ValueWithExpiry).Value.([]Stream)
+
+				msStart, seqStart := parseStreamID(ID)
+
+				for _, e := range entry {
+					ms, seq := parseStreamID(e.ID)
+
+					if (ms > msStart || (ms == msStart && seq > seqStart)) {
+						var field []any
+						for k, v := range e.Field {
+							field = append(field, k, v)
+						}
+
+						result = append(result, []any{e.ID, field})
+					}
+				}
+			}
+
+			if len(result) > 0 {
+				response = append(response, []any{key, result})
+				conn.Write([]byte(ToArray(response)))
+				return
+			} 
+
+			timeoutSec, _ := strconv.ParseFloat(timeout, 64)
+			timeoutDuration := time.Duration(timeoutSec * float64(time.Second))
+
+			ch := make(chan struct{}, 1)
+
+			StreamBlManager.Mu.Lock()
+			StreamBlManager.Waiting[key] = append(StreamBlManager.Waiting[key], ch)
+			StreamBlManager.Mu.Unlock()
+
+			if timeoutSec == 0 {
+				<- ch
+			} else {
+				select {
+				case <-ch:
+					
+				case <-time.After(timeoutDuration):
+					waiters := StreamBlManager.Waiting[key]
+					for i, w := range waiters {
+						if w == ch {
+							StreamBlManager.Waiting[key] = append(waiters[:i], waiters[i+1:]...)
+							break
+						}
+					}
+					conn.Write(([]byte("*-1\r\n")))
+					return
+				}
+			}
+
+			if len(result) > 0 {
+				response = append(response, []any{key, result})
+				conn.Write([]byte(ToArray(response)))
+				return
+			} 
+
+			conn.Write(([]byte("*-1\r\n")))
 		}
 	}
 }

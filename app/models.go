@@ -17,13 +17,22 @@ type User struct {
     Passwords []string
 }
 
-type BlockingManager struct {
+type ListBlockingManager struct {
     Mu      sync.Mutex
     Waiting map[string][]chan string
 }
 
-var BlManager = &BlockingManager{
+var ListBlManager = &ListBlockingManager{
     Waiting: make(map[string][]chan string),
+}
+
+type StreamBlockingManager struct {
+    Mu      sync.Mutex
+    Waiting map[string][]chan struct{}
+}
+
+var StreamBlManager = &StreamBlockingManager{
+    Waiting: make(map[string][]chan struct{}),
 }
 
 type Stream struct {

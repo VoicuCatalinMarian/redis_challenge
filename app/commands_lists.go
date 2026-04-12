@@ -26,20 +26,20 @@ func handleListCommands(command string, parts []string, conn net.Conn, store *sy
 		}
 		newLen := currentLen + len(newElements)
 
-		BlManager.Mu.Lock()
+		ListBlManager.Mu.Lock()
 
-		waiters := BlManager.Waiting[key]
+		waiters := ListBlManager.Waiting[key]
 		for len(waiters) > 0 && len(newElements) > 0 {
 			element := newElements[0]
 			newElements = newElements[1:]
 
 			ch := waiters[0]
-			BlManager.Waiting[key] = waiters[1:]
+			ListBlManager.Waiting[key] = waiters[1:]
 			ch <-element
-			waiters = BlManager.Waiting[key]
+			waiters = ListBlManager.Waiting[key]
 		}
 
-		BlManager.Mu.Unlock()
+		ListBlManager.Mu.Unlock()
 
 		if len(newElements) > 0 {
 			var list []string
@@ -152,9 +152,9 @@ func handleListCommands(command string, parts []string, conn net.Conn, store *sy
 
 		ch := make(chan string)
 
-		BlManager.Mu.Lock()
-		BlManager.Waiting[key] = append(BlManager.Waiting[key], ch)
-		BlManager.Mu.Unlock()
+		ListBlManager.Mu.Lock()
+		ListBlManager.Waiting[key] = append(ListBlManager.Waiting[key], ch)
+		ListBlManager.Mu.Unlock()
 
 		if timeoutSec == 0 {
 			element := <-ch
@@ -164,17 +164,17 @@ func handleListCommands(command string, parts []string, conn net.Conn, store *sy
 			case element := <-ch:
 				conn.Write([]byte(ToArray([]any{key, element})))
 			case <-time.After(timeoutDuration):
-				BlManager.Mu.Lock()
+				ListBlManager.Mu.Lock()
 				
-				waiters := BlManager.Waiting[key]
+				waiters := ListBlManager.Waiting[key]
 				for i, w := range waiters {
 					if w == ch {
-						BlManager.Waiting[key] = append(waiters[:i], waiters[i+1:]...)
+						ListBlManager.Waiting[key] = append(waiters[:i], waiters[i+1:]...)
 						break
 					}
 				}
 
-				BlManager.Mu.Unlock()
+				ListBlManager.Mu.Unlock()
 
 				conn.Write([]byte("*-1\r\n"))
 			}
