@@ -274,7 +274,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			} 
 
 			timeoutSec, _ := strconv.ParseFloat(timeout, 64)
-			timeoutDuration := time.Duration(timeoutSec * float64(time.Second))
+			timeoutDuration := time.Duration(timeoutSec * float64(time.Millisecond))
 
 			ch := make(chan struct{}, 1)
 
@@ -287,7 +287,26 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			} else {
 				select {
 				case <-ch:
-					
+					value, ok := store.Load(key)
+					if ok {
+						entry := value.(ValueWithExpiry).Value.([]Stream)
+
+						msStart, seqStart := parseStreamID(ID)
+
+						for _, e := range entry {
+							ms, seq := parseStreamID(e.ID)
+
+							if (ms > msStart || (ms == msStart && seq > seqStart)) {
+								var field []any
+								for k, v := range e.Field {
+									field = append(field, k, v)
+								}
+
+								result = append(result, []any{e.ID, field})
+							}
+						}
+					}
+
 				case <-time.After(timeoutDuration):
 					waiters := StreamBlManager.Waiting[key]
 					for i, w := range waiters {
