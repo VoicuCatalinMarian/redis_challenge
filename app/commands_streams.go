@@ -282,6 +282,8 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			StreamBlManager.Waiting[key] = append(StreamBlManager.Waiting[key], ch)
 			StreamBlManager.Mu.Unlock()
 
+			result = nil
+
 			if timeoutSec == 0 {
 				<- ch
 			} else {
@@ -308,14 +310,17 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 					}
 
 				case <-time.After(timeoutDuration):
+					StreamBlManager.Mu.Lock()
 					waiters := StreamBlManager.Waiting[key]
+					StreamBlManager.Mu.Unlock()
+					
 					for i, w := range waiters {
 						if w == ch {
 							StreamBlManager.Waiting[key] = append(waiters[:i], waiters[i+1:]...)
 							break
 						}
 					}
-					conn.Write(([]byte("*-1\r\n")))
+					conn.Write(([]byte("$-1\r\n")))
 					return
 				}
 			}
@@ -326,7 +331,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 				return
 			} 
 
-			conn.Write(([]byte("*-1\r\n")))
+			conn.Write(([]byte("$-1\r\n")))
 		}
 	}
 }
