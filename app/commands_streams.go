@@ -311,7 +311,12 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 				}
 			}
 
-			result = read()
+			for {
+				result = read()
+				if len(result) > 0 {
+					break
+				}
+			}
 
 			if len(result) > 0 {
 				response = append(response, []any{key, result})
