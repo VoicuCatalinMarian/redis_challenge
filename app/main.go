@@ -73,6 +73,9 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
 		case "TYPE", "XADD", "XRANGE", "XREAD":
 			handleStreamCommands(command, parts, conn, store)
 
+        case "INCR", "MULTI", "EXEC", "DISCARD":
+            handleTransactionCommands(command, parts, conn, store)
+
         default:
             conn.Write([]byte("-ERR unknown command\r\n"))
         }
