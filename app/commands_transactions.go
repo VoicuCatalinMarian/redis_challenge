@@ -42,6 +42,12 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 		}
 
 	case "EXEC":
+		if !state.inTransaction {
+			conn.Write([]byte("-ERR EXEC without MULTI\r\n"))
+			return
+		}
+
+		
 
 	case "DISCARD":
 
