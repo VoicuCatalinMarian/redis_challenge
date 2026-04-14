@@ -242,6 +242,20 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			key := parts[10]
 			ID := parts[12]
 
+			if ID == "$" {
+				value, ok := store.Load(key)
+				if ok {
+					entry := value.(ValueWithExpiry).Value.([]Stream)
+					if len(entry) > 0 {
+						ID = entry[len(entry)-1].ID
+					} else {
+						ID = "0-0"
+					}
+				} else {
+					ID = "0-0"
+				}
+			}
+
 			var response []any
 			var result []any
 
