@@ -42,6 +42,11 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
     defer conn.Close()
     authenticated := currentUser.NoPass
 
+    state := &TransactionState{
+        inTransaction:  false,
+        queue:          [][]string{},
+    }
+
     for {
         buffer := make([]byte, 1024)
         n, err := conn.Read(buffer)
@@ -74,7 +79,7 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
 			handleStreamCommands(command, parts, conn, store)
 
         case "INCR", "MULTI", "EXEC", "DISCARD":
-            handleTransactionCommands(command, parts, conn, store)
+            handleTransactionCommands(command, parts, conn, store, state)
 
         default:
             conn.Write([]byte("-ERR unknown command\r\n"))

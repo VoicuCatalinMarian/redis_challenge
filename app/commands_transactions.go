@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-func handleTransactionCommands(command string, parts []string, conn net.Conn, store *sync.Map) {
+func handleTransactionCommands(command string, parts []string, conn net.Conn, store *sync.Map, state TransactionState) {
 	switch command {
 	case "INCR":
 		if len(parts) > 4 {
@@ -33,6 +33,13 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 		}
 
 	case "MULTI":
+		if state.inTransaction {
+			conn.Write([]byte("-ERR MULTI transaction already started\r\n"))
+		} else {
+			state.inTransaction = true
+			state.queue = [][]string{}
+			conn.Write([]byte("+OK\r\n"))
+		}
 
 	case "EXEC":
 

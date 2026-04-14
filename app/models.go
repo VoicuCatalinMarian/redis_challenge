@@ -39,3 +39,8 @@ type Stream struct {
     ID      string
     Field   map[string]string
 }
+
+type TransactionState struct {
+    inTransaction   bool
+    queue           [][]string
+}
