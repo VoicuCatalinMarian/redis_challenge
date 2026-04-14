@@ -238,147 +238,109 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			conn.Write([]byte(ToArray(response)))
 			
 		case "BLOCK":
-			// Verificăm dacă avem BLOCK
-			isBlock := strings.ToUpper(parts[4]) == "BLOCK"
-			
-			var timeoutMs int
-			var streamIdx int // Unde începe lista de chei în "parts"
-			var streamsKeywordIdx int // Unde începe lista de chei în "parts"
+			timeout := parts[6]
+			key := parts[10]
+			ID := parts[12]
 
-			if isBlock {
-				timeoutMs, _ = strconv.Atoi(parts[6])
-				streamIdx = 10 // XREAD BLOCK 1000 STREAMS <key> <id>
-			} else {
-				streamIdx = 6  // XREAD STREAMS <key> <id>
-			}
+			var response []any
+			var result []any
 
-			// Calculăm câte stream-uri sunt (Redis permite mai multe: STREAMS k1 k2 id1 id2)
-			numStreams := (len(parts) - streamIdx) / 2
-			
-			// Funcție helper pentru a citi datele noi
-			readData := func(keys []string, ids []string) []any {
-				var response []any
-				for i := 0; i < numStreams; i++ {
-					key := keys[i]
-					lastReadID := ids[i]
-					
-					// Gestionăm ID-ul special "$"
-					if lastReadID == "$" {
-						val, ok := store.Load(key)
-						if ok {
-							entries := val.(ValueWithExpiry).Value.([]Stream)
-							if len(entries) > 0 {
-								lastReadID = entries[len(entries)-1].ID
-							} else {
-								lastReadID = "0-0"
-							}
-						} else {
-							lastReadID = "0-0"
-						}
-					}
+			read := func() []any {
+				var res []any
 
-					val, ok := store.Load(key)
-					if !ok { continue }
-					entries := val.(ValueWithExpiry).Value.([]Stream)
-					msStart, seqStart := parseStreamID(lastReadID)
-
-					var result []any
-					for _, e := range entries {
-						ms, seq := parseStreamID(e.ID)
-						if ms > msStart || (ms == msStart && seq > seqStart) {
-							var fields []any
-							for k, v := range e.Field {
-								fields = append(fields, k, v)
-							}
-							result = append(result, []any{e.ID, fields})
-						}
-					}
-					if len(result) > 0 {
-						response = append(response, []any{key, result})
-					}
+				value, ok := store.Load(key)
+				if !ok {
+					return res
 				}
-				return response
+					entry := value.(ValueWithExpiry).Value.([]Stream)
+
+					msStart, seqStart := parseStreamID(ID)
+
+					for _, e := range entry {
+						ms, seq := parseStreamID(e.ID)
+
+						if (ms > msStart || (ms == msStart && seq > seqStart)) {
+							var field []any
+							for k, v := range e.Field {
+								field = append(field, k, v)
+							}
+
+							res = append(res, []any{e.ID, field})
+						}
+					}
+					return res
 			}
 
-			// keys := parts[streamIdx : streamIdx+numStreams*2 : 2] // Extragem doar cheile (din 2 în 2)
-			// Atenție: Logica ta de indexare pentru ID-uri trebuie să fie precisă
-			// IDs sunt la streamIdx + numStreams*2
+			result = read()
 
-			remainingElements := (len(parts) - 1 - (streamsKeywordIdx + 2)) / 2
-    		numStreams = remainingElements / 2
-			actualKeys := make([]string, numStreams)
-    		actualIDs := make([]string, numStreams)
-			for i := 0; i < numStreams; i++ {
-				// Cheile încep imediat după "STREAMS" (la index + 2, + 4, etc.)
-				actualKeys[i] = parts[streamsKeywordIdx + 2 + i*2]
-				// ID-urile încep după ce se termină toate cele N chei
-				actualIDs[i] = parts[streamsKeywordIdx + 2 + numStreams*2 + i*2]
-			}
-
-			// --- REZOLVARE PANIC: Verificare de siguranță ---
-			if len(actualKeys) == 0 || actualKeys[0] == "" {
-				return 
-			}
-
-			// 1. Încercăm citirea imediată
-			finalResponse := readData(actualKeys, actualIDs)
-			if len(finalResponse) > 0 {
-				conn.Write([]byte(ToArray(finalResponse)))
+			if len(result) > 0 {
+				response = append(response, []any{key, result})
+				conn.Write([]byte(ToArray(response)))
 				return
-			}
+			} 
 
-			// 2. Dacă e sincronic și nu avem date, returnăm NULL
-			if !isBlock {
-				conn.Write([]byte("$-1\r\n"))
-				return
-			}
+			timeoutSec, _ := strconv.Atoi(timeout)
+			timeoutDuration := time.Duration(timeoutSec) * time.Millisecond
 
-			// 3. Logica de blocare
 			ch := make(chan struct{}, 1)
+
 			StreamBlManager.Mu.Lock()
-			for _, key := range actualKeys {
-				StreamBlManager.Waiting[key] = append(StreamBlManager.Waiting[key], ch)
-			}
+			StreamBlManager.Waiting[key] = append(StreamBlManager.Waiting[key], ch)
 			StreamBlManager.Mu.Unlock()
 
-			// Cleanup function
-			cleanup := func() {
+			result = read()
+			if len(result) > 0 {
 				StreamBlManager.Mu.Lock()
-				for _, key := range actualKeys {
-					waiters := StreamBlManager.Waiting[key]
+					waiters := StreamBlManager.Waiting[key]					
 					for i, w := range waiters {
 						if w == ch {
 							StreamBlManager.Waiting[key] = append(waiters[:i], waiters[i+1:]...)
 							break
 						}
 					}
-				}
-				StreamBlManager.Mu.Unlock()
+					StreamBlManager.Mu.Unlock()
+				response = append(response, []any{key, result})
+				conn.Write([]byte(ToArray(response)))
+				return
 			}
 
-			// Așteptăm notificare sau timeout
-			var waitChan <-chan time.Time
-			if timeoutMs > 0 {
-				waitChan = time.After(time.Duration(timeoutMs) * time.Millisecond)
+			if timeoutSec == 0 {
+				<- ch
 			} else {
-				// timeout 0 înseamnă așteptare infinită
-				waitChan = make(chan time.Time) 
+				select {
+				case <-ch:
+					// notificat
+
+				case <-time.After(timeoutDuration):
+					StreamBlManager.Mu.Lock()
+					waiters := StreamBlManager.Waiting[key]					
+					for i, w := range waiters {
+						if w == ch {
+							StreamBlManager.Waiting[key] = append(waiters[:i], waiters[i+1:]...)
+							break
+						}
+					}
+					StreamBlManager.Mu.Unlock()
+
+					conn.Write(([]byte("*-1\r\n")))
+					return
+				}
 			}
 
-			select {
-			case <-ch:
-				cleanup()
-				// După notificare, citim din nou
-				finalResponse = readData(actualKeys, actualIDs)
-				if len(finalResponse) > 0 {
-					conn.Write([]byte(ToArray(finalResponse)))
-				} else {
-					conn.Write([]byte("$-1\r\n"))
+			for {
+				result = read()
+				if len(result) > 0 {
+					break
 				}
-			case <-waitChan:
-				cleanup()
-				conn.Write([]byte("$-1\r\n"))
 			}
+
+			if len(result) > 0 {
+				response = append(response, []any{key, result})
+				conn.Write([]byte(ToArray(response)))
+				return
+			} 
+
+			conn.Write(([]byte("*-1\r\n")))
 		}
 	}
 }
