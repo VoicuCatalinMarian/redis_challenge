@@ -73,6 +73,14 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 
 
 	case "DISCARD":
+		if !state.inTransaction {
+			conn.Write([]byte("-ERR DISCARD without MULTI\r\n"))
+			return
+		}
 
+		state.inTransaction = false
+		state.queue = make([][]string, 0)
+
+		conn.Write([]byte("+OK\r\n"))
 	}
 }
