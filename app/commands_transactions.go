@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-func handleTransactionCommands(command string, parts []string, conn net.Conn, store *sync.Map, state TransactionState) {
+func handleTransactionCommands(command string, parts []string, conn net.Conn, store *sync.Map, state *TransactionState) {
 	switch command {
 	case "INCR":
 		if len(parts) > 4 {
