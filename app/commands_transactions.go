@@ -10,7 +10,7 @@ import (
 func handleTransactionCommands(command string, parts []string, conn net.Conn, store *sync.Map) {
 	switch command {
 	case "INCR":
-		if len(parts) > 6 {
+		if len(parts) > 4 {
 			key := parts[4]
 
 			value, ok := store.Load(key)
