@@ -4,6 +4,7 @@ import (
     "fmt"
     "strings"
     "strconv"
+    "sync"
 )
 
 func ToBulkString(s string) string {
@@ -65,4 +66,14 @@ func parseStreamID(id string) (int64, int64) {
 func (m *MockConn) Write(b []byte) (int, error) {
     m.Buffer = append(m.Buffer, b...)
     return len(b), nil
+}
+
+func executeQueue(command string, parts []string, mock *MockConn, store *sync.Map, state *TransactionState) {
+    switch command {
+        case "SET", "GET":
+		handleBaseCommands(command, parts, mock, store)
+
+    case "INCR":
+		handleTransactionCommands(command, parts, mock, store, state)
+	}
 }

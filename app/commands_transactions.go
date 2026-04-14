@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -48,6 +49,7 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 		}
 
 		state.inTransaction = false
+		queue := state.queue
 		defer func() { state.queue = [][]string{} }()
 
 		if len(state.queue) == 0 {
@@ -55,8 +57,19 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 			return
 		}
 
-		// buffer := make([]string, 0)
+		var response []byte
+		response = append(response, []byte(fmt.Sprintf("*%d\r\n", len(queue)))...)
 
+		for _, cmd := range queue {
+			mock := &MockConn{}
+			cmdName := strings.ToUpper(cmd[2])
+
+			executeQueue(cmdName, cmd, mock, store, state)
+
+			response = append(response, mock.Buffer...)
+		}
+
+		conn.Write(response)
 
 
 	case "DISCARD":
