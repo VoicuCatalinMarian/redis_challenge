@@ -47,12 +47,15 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 			return
 		}
 
+		state.inTransaction = false
+		defer func() { state.queue = []string{} }()
+
 		if len(state.queue) == 0 {
 			conn.Write([]byte("*0\r\n"))
 			return
 		}
 
-		
+
 
 
 
