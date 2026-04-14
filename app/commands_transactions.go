@@ -37,7 +37,7 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 			conn.Write([]byte("-ERR MULTI transaction already started\r\n"))
 		} else {
 			state.inTransaction = true
-			state.queue = [][]string{}
+			state.queue = []string{}
 			conn.Write([]byte("+OK\r\n"))
 		}
 
@@ -47,7 +47,14 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 			return
 		}
 
+		if len(state.queue) == 0 {
+			conn.Write([]byte("*0\r\n"))
+			return
+		}
+
 		
+
+
 
 	case "DISCARD":
 

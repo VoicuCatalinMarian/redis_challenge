@@ -42,5 +42,5 @@ type Stream struct {
 
 type TransactionState struct {
     inTransaction   bool
-    queue           [][]string
+    queue           []string
 }

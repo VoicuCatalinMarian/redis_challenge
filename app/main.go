@@ -44,7 +44,7 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
 
     state := &TransactionState{
         inTransaction:  false,
-        queue:          [][]string{},
+        queue:          []string{},
     }
 
     for {
