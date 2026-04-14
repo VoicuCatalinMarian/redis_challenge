@@ -327,13 +327,18 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 				}
 			}
 
-			result = read()
-            if len(result) > 0 {
-                response = append(response, []any{key, result})
-                conn.Write([]byte(ToArray(response)))
-            } else {
-                conn.Write([]byte("$-1\r\n"))
-            }
+			for {
+				result = read()
+				if len(result) > 0 {
+					break
+				}
+			}
+
+			if len(result) > 0 {
+				response = append(response, []any{key, result})
+				conn.Write([]byte(ToArray(response)))
+				return
+			} 
 
 			conn.Write(([]byte("*-1\r\n")))
 		}
