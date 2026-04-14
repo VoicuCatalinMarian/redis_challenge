@@ -1,9 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"net"
-	"sync"
 	"strconv"
+	"sync"
 )
 
 func handleTransactionCommands(command string, parts []string, conn net.Conn, store *sync.Map) {
@@ -25,8 +26,10 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 				conn.Write([]byte("-ERR value is not an integer or out of range\r\n"))
     			return
 			}
-			store.Store(key, strconv.Itoa(num + 1))
-			conn.Write([]byte("+OK\r\n"))
+			num++
+			newVal := strconv.Itoa(num)
+			store.Store(key, newVal)
+			conn.Write([]byte(fmt.Sprintf(":%d\r\n", num)))
 		}
 
 	case "MULTI":
