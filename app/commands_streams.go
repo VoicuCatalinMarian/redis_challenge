@@ -10,9 +10,11 @@ import (
 	"math"
 )
 
+// Handler pentru comenzile TYPE, XADD, XRANGE si XREAD
 func handleStreamCommands(command string, parts []string, conn net.Conn, store *sync.Map) {
 	switch command {
 	case "TYPE":
+		// TYPE returneaza tipul de date al unei chei
 		if len(parts[4]) > 4 {
 			key := parts[4]
 			value, ok := store.Load(key)
@@ -23,6 +25,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 
 			entry := value.(ValueWithExpiry)
 
+			// Inainte de a returnat tipul verific daca cheia a expirat
 			if !entry.ExpiresAt.IsZero() && time.Now().After(entry.ExpiresAt) {
 				store.Delete(key)
 				conn.Write([]byte("+none\r\n"))
@@ -34,6 +37,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 		}
 	
 	case "XADD":
+		// XADD adauga o intrare noua intr-un stream
 		if len(parts) < 8 {
 			return
 		}
@@ -52,6 +56,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 		}
 
 		if autoFull {
+			// Generarea complet automata, ms curente si secventa 0 sau last + 1
 			ms = time.Now().UnixMilli()
 			seq = 0
 
@@ -67,9 +72,11 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			
 			ID = fmt.Sprintf("%d-%d", ms, seq)
 		} else if autoSeq {
+			// Generarea partiala, ms sunt date, secventa automata
 			time := strings.Split(ID, "-")[0]
 			ms, _ = strconv.ParseInt(time, 10, 64)
 
+			// MS trebuie sa fie > 0-0 si > lastID
 			if len(entry) == 0 {
 				if ms == 0 {
 					seq = 1
@@ -110,6 +117,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
     		}
 		}
 
+		// salvarea datelor
 		field := make(map[string]string)
 		for i := 8; i < len(parts); i += 4 {
 			if i+2 < len(parts) {
@@ -127,20 +135,22 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			Type: "stream",
 		})
 
+		// Daca exista clienti blocati, ii anunt ca au venit date noi
 		StreamBlManager.Mu.Lock()
 		waiters := StreamBlManager.Waiting[key]
 		for _, ch := range waiters {
 			select {
-			case ch <- struct{}{}:
-			default:
+			case ch <- struct{}{}: 	// Trimit notificarea la canal
+			default:				
 			}
 		}
-		StreamBlManager.Waiting[key] = nil
+		StreamBlManager.Waiting[key] = nil	// Resetez lista de asteptare pentru cheie
 		StreamBlManager.Mu.Unlock()
 
 		conn.Write([]byte(ToBulkString(ID)))
 
 	case "XRANGE":
+		// XRANGE returneaza elemente dintr-un interval de ID-uri
 		key := parts[4]
 		begin := parts[6]
 		end := parts[8]
@@ -187,11 +197,12 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 
 
 	case "XREAD":
+		// XREAD poate fi apelat simplu sau cu optiunea BLOCK
 		option := strings.ToUpper(parts[4])
 		switch option {
 		case "STREAMS":
+			// Calculez numarul de stream-uri cerute
 			n := (len(parts) - 6) / 2
-
 			var response []any
 
 			for i := 0; i < n ; i += 2 {
@@ -200,35 +211,32 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 
 				value, ok := store.Load(key)
 				if !ok {
-					// conn.Write([]byte("$-1\r\n"))
-					// return
 					continue
 				}
 
 				entry := value.(ValueWithExpiry).Value.([]Stream)
-
 				msStart, seqStart := parseStreamID(ID)
 
 				var result []any
-
 				for _, e := range entry {
 					ms, seq := parseStreamID(e.ID)
 
+					// Verific conditia de filtrare, ID-ul curent trebuie sa fie > decat pragul
 					if (ms > msStart || (ms == msStart && seq > seqStart)) {
 						var field []any
 						for k, v := range e.Field {
 							field = append(field, k, v)
 						}
-
+						
 						result = append(result, []any{e.ID, field})
 					}
 				}
 
+				// Daca am gasit date pentru acest stream le adaug la raspunsul global
 				if len(result) > 0 {
 					response = append(response, []any{key, result})
 				}
 			}
-
 
 			if len(response) == 0 {
 				conn.Write([]byte("$-1\r\n"))
@@ -238,16 +246,18 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			conn.Write([]byte(ToArray(response)))
 			
 		case "BLOCK":
+			// BLOCK este optiunea pentru citirea blocanta, clientul asteapta o perioada de timp (timeout)
 			timeout := parts[6]
 			key := parts[10]
 			ID := parts[12]
 
+			// Simbolul "$" inseamna ca se vor returna doar date primite de acum incolo
 			if ID == "$" {
 				value, ok := store.Load(key)
 				if ok {
 					entry := value.(ValueWithExpiry).Value.([]Stream)
 					if len(entry) > 0 {
-						ID = entry[len(entry)-1].ID
+						ID = entry[len(entry)-1].ID // Setez pragul la ultimul id existent
 					} else {
 						ID = "0-0"
 					}
@@ -259,6 +269,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			var response []any
 			var result []any
 
+			// Definesc o functie helper pentru a reciti stream-ul
 			read := func() []any {
 				var res []any
 
@@ -285,25 +296,28 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 					return res
 			}
 
+			// Verific daca exista deja date noi
 			result = read()
-
 			if len(result) > 0 {
 				response = append(response, []any{key, result})
 				conn.Write([]byte(ToArray(response)))
 				return
 			} 
 
+			// Pregatesc parametrii pentru blocare
 			timeoutSec, _ := strconv.Atoi(timeout)
 			timeoutDuration := time.Duration(timeoutSec) * time.Millisecond
-
 			ch := make(chan struct{}, 1)
 
+			// Inregistrez clientul in managerul de blocare
 			StreamBlManager.Mu.Lock()
 			StreamBlManager.Waiting[key] = append(StreamBlManager.Waiting[key], ch)
 			StreamBlManager.Mu.Unlock()
 
+			// Verific daca au venit date noi in timpul inregistrarii clientului blocant
 			result = read()
 			if len(result) > 0 {
+				// Daca au venit, scot clientul din asteptare si raspund
 				StreamBlManager.Mu.Lock()
 					waiters := StreamBlManager.Waiting[key]					
 					for i, w := range waiters {
@@ -318,14 +332,17 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 				return
 			}
 
+			// Gestionarea timeout-ului
 			if timeoutSec == 0 {
+				// 0 inseamna asteptare infinita
 				<- ch
 			} else {
 				select {
-				case <-ch:
-					// notificat
+				case <-ch: // Am fost notificat de XADD
+					// Continuam executia
 
-				case <-time.After(timeoutDuration):
+				case <-time.After(timeoutDuration): // A expirat timpul
+					// Scot clientul din lista de asteptare pentru a evita memory leaks
 					StreamBlManager.Mu.Lock()
 					waiters := StreamBlManager.Waiting[key]					
 					for i, w := range waiters {
@@ -341,6 +358,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 				}
 			}
 
+			// Dupa ce clietul a fost deblocat citesc datele finale
 			for {
 				result = read()
 				if len(result) > 0 {

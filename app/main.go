@@ -10,15 +10,17 @@ import (
 )
 
 func main() {
-
+    // Tabela de hash folosita pentru utilizarea concurenta din mai multe goroutine
 	var store sync.Map
 
+    // Utilizatorul default
 	defaultUser := &User{
 		Name: "default",
 		NoPass: true,
 		Passwords: []string{},
 	}
 
+    // Pornesc server TCP pe portul standard Redis 6379
     listener, err := net.Listen("tcp", "0.0.0.0:6379")
     if err != nil {
         fmt.Println("Error listening:", err)
@@ -28,12 +30,14 @@ func main() {
     defer listener.Close()
 
 	for {
+        // Accept conexiuni noi in mod continuu
 		conn, err := listener.Accept()
 		if err != nil {
 			fmt.Println("Error accepting connection:", err)
 			os.Exit(1)
 		}
 
+        // Pornesc goroutina pentru fiecare client, asta permite serverul sa proceseze mai multi clienti concurent
 		go handleConnection(conn, &store, defaultUser)
 	}
     
@@ -41,8 +45,11 @@ func main() {
 
 func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
     defer conn.Close()
+
+    // Starea de autentificare este locala pentru fiecare conexiune
     authenticated := currentUser.NoPass
 
+    // Fiecare client are propria lui coada de tranzactii
     state := &TransactionState{
         inTransaction:  false,
         queue:          [][]string{},
@@ -58,8 +65,8 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
         
         command := strings.ToUpper(parts[2])
 
+        // Logica de tranzactii, lista de comenzi excluse din coada
         exceptions := []string{"EXEC", "MULTI", "DISCARD", "WATCH"}
-
         if state.inTransaction && !slices.Contains(exceptions, command){
             aux := make([]string, len(parts))
             copy(aux, parts)
@@ -69,11 +76,13 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
             continue
         }
 
+        // Logica de securitate, ACL
         if !authenticated && command != "AUTH" {
             conn.Write([]byte("-NOAUTH Authentication required.\r\n"))
             continue
         }
 
+        // Folosim un handle diferit in functie de task
         switch command {
         case "PING", "ECHO", "SET", "GET":
             handleBaseCommands(command, parts, conn, store)
