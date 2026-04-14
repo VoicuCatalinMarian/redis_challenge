@@ -44,7 +44,7 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
 
     state := &TransactionState{
         inTransaction:  false,
-        queue:          []string{},
+        queue:          [][]string{},
     }
 
     for {
@@ -57,6 +57,15 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
         
         command := strings.ToUpper(parts[2])
 
+        if state.inTransaction && command != "EXEC" && command != "MULTI" && command != "DISCARD" {
+            aux := make([]string, len(parts))
+            copy(aux, parts)
+
+            state.queue = append(state.queue, aux)
+            conn.Write([]byte("+QUEUED\r\n"))
+            continue
+        }
+
         if !authenticated && command != "AUTH" {
             conn.Write([]byte("-NOAUTH Authentication required.\r\n"))
             continue
@@ -64,7 +73,7 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
 
         switch command {
         case "PING", "ECHO", "SET", "GET":
-            handleBaseCommands(command, parts, conn, store, state)
+            handleBaseCommands(command, parts, conn, store)
             
         case "AUTH", "ACL":
             ok := handleAuthCommands(command, parts, conn, currentUser)

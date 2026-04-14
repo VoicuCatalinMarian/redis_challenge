@@ -3,6 +3,7 @@ package main
 import (
     "sync"
     "time"
+    "net"
 )
 
 type ValueWithExpiry struct {
@@ -42,5 +43,10 @@ type Stream struct {
 
 type TransactionState struct {
     inTransaction   bool
-    queue           []string
+    queue           [][]string
+}
+
+type MockConn struct {
+    net.Conn
+    Buffer      []byte
 }

@@ -61,3 +61,8 @@ func parseStreamID(id string) (int64, int64) {
     seq, _ := strconv.ParseInt(parts[1], 10, 64)
     return ms, seq
 }
+
+func (m *MockConn) Write(b []byte) (int, error) {
+    m.Buffer = append(m.Buffer, b...)
+    return len(b), nil
+}

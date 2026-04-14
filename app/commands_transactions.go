@@ -13,13 +13,6 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 		if len(parts) > 4 {
 			key := parts[4]
 
-			if state.inTransaction {
-				state.queue = append(state.queue, key)
-
-				conn.Write([]byte("+QUEUED\r\n"))
-				return
-			}
-
 			value, ok := store.Load(key)
 			if !ok {
 				store.Store(key, ValueWithExpiry{Value: "1", Type: "string"})
@@ -44,7 +37,7 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 			conn.Write([]byte("-ERR MULTI transaction already started\r\n"))
 		} else {
 			state.inTransaction = true
-			state.queue = []string{}
+			state.queue = [][]string{}
 			conn.Write([]byte("+OK\r\n"))
 		}
 
@@ -55,14 +48,14 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 		}
 
 		state.inTransaction = false
-		defer func() { state.queue = []string{} }()
+		defer func() { state.queue = [][]string{} }()
 
 		if len(state.queue) == 0 {
 			conn.Write([]byte("*0\r\n"))
 			return
 		}
 
-
+		// buffer := make([]string, 0)
 
 
 
