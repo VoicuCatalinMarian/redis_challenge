@@ -45,6 +45,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 		key := parts[4]
 		ID := parts[6]
 
+		
 		var ms, seq int64
 		autoSeq := strings.HasSuffix(ID, "-*")
 		autoFull := ID == "*"
@@ -55,6 +56,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			entry = value.(ValueWithExpiry).Value.([]Stream)
 		}
 
+		// fa mai lizibil partea astqa sa se urmareasca mai usor
 		if autoFull {
 			// Generarea complet automata, ms curente si secventa 0 sau last + 1
 			ms = time.Now().UnixMilli()
@@ -217,6 +219,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 				entry := value.(ValueWithExpiry).Value.([]Stream)
 				msStart, seqStart := parseStreamID(ID)
 
+				// modifica sa nu mai folosesc any
 				var result []any
 				for _, e := range entry {
 					ms, seq := parseStreamID(e.ID)
@@ -254,6 +257,7 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			// Simbolul "$" inseamna ca se vor returna doar date primite de acum incolo
 			if ID == "$" {
 				value, ok := store.Load(key)
+				//ID = 0-0
 				if ok {
 					entry := value.(ValueWithExpiry).Value.([]Stream)
 					if len(entry) > 0 {
@@ -338,9 +342,6 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 				<- ch
 			} else {
 				select {
-				case <-ch: // Am fost notificat de XADD
-					// Continuam executia
-
 				case <-time.After(timeoutDuration): // A expirat timpul
 					// Scot clientul din lista de asteptare pentru a evita memory leaks
 					StreamBlManager.Mu.Lock()
@@ -355,6 +356,8 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 
 					conn.Write(([]byte("*-1\r\n")))
 					return
+				default:
+					<-ch
 				}
 			}
 
