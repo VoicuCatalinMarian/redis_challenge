@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func handleBaseCommands(command string, parts []string, conn net.Conn, store *sync.Map) {
+func handleBaseCommands(command string, parts []string, conn net.Conn, store *sync.Map, state *TransactionState) {
 	switch command {
 	case "PING":
 		conn.Write([]byte("+PONG\r\n"))
@@ -23,6 +23,13 @@ func handleBaseCommands(command string, parts []string, conn net.Conn, store *sy
 		if len(parts) > 6 {
 			key := parts[4]
 			value := parts[6]
+
+			if state.inTransaction {
+				state.queue = append(state.queue, key)
+
+				conn.Write([]byte("+QUEUED\r\n"))
+				return
+			}
 
 			entry := ValueWithExpiry{Value: value, Type: "string"}
 

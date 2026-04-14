@@ -64,7 +64,7 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
 
         switch command {
         case "PING", "ECHO", "SET", "GET":
-            handleBaseCommands(command, parts, conn, store)
+            handleBaseCommands(command, parts, conn, store, state)
             
         case "AUTH", "ACL":
             ok := handleAuthCommands(command, parts, conn, currentUser)
