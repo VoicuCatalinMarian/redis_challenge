@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -57,13 +58,9 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
         
         command := strings.ToUpper(parts[2])
 
-        // exceptions := []string{"EXEC", "MULTI", "DISCARD", "WATCH"}
+        exceptions := []string{"EXEC", "MULTI", "DISCARD", "WATCH"}
 
-        if state.inTransaction && 
-            command != "EXEC" && 
-            command != "MULTI" && 
-            command != "DISCARD" && 
-            command != "WATCH" {
+        if state.inTransaction && !slices.Contains(exceptions, command){
             aux := make([]string, len(parts))
             copy(aux, parts)
 
