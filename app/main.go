@@ -57,7 +57,13 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
         
         command := strings.ToUpper(parts[2])
 
-        if state.inTransaction && command != "EXEC" && command != "MULTI" && command != "DISCARD" {
+        // exceptions := []string{"EXEC", "MULTI", "DISCARD", "WATCH"}
+
+        if state.inTransaction && 
+            command != "EXEC" && 
+            command != "MULTI" && 
+            command != "DISCARD" && 
+            command != "WATCH" {
             aux := make([]string, len(parts))
             copy(aux, parts)
 
