@@ -15,7 +15,7 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 
 			value, ok := store.Load(key)
 			if !ok {
-				store.Store(key, ValueWithExpiry{Value: "1", Type: "string"})
+				store.Store(key, 1)
 				conn.Write([]byte(":1\r\n"))
 				return
 			}
@@ -28,7 +28,7 @@ func handleTransactionCommands(command string, parts []string, conn net.Conn, st
 			}
 			num++
 			newVal := strconv.Itoa(num)
-			store.Store(key, ValueWithExpiry{Value: newVal, Type: "string", ExpiresAt: entry.ExpiresAt})
+			store.Store(key, newVal)
 			conn.Write([]byte(fmt.Sprintf(":%d\r\n", num)))
 		}
 
