@@ -75,5 +75,8 @@ func executeQueue(command string, parts []string, mock *MockConn, store *sync.Ma
 
     case "INCR":
 		handleTransactionCommands(command, parts, mock, store, state)
+
+    case "WATCH", "UNWATCH":
+        handleOptimisticLockingCommands(command, parts, mock, store, state)
 	}
 }

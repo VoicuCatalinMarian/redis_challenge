@@ -90,6 +90,9 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
         case "INCR", "MULTI", "EXEC", "DISCARD":
             handleTransactionCommands(command, parts, conn, store, state)
 
+        case "WATCH", "UNWATCH":
+            handleOptimisticLockingCommands(command, parts, conn, store, state)
+
         default:
             conn.Write([]byte("-ERR unknown command\r\n"))
         }
