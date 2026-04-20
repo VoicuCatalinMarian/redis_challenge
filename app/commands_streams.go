@@ -137,6 +137,9 @@ func handleStreamCommands(command string, parts []string, conn net.Conn, store *
 			Type: "stream",
 		})
 
+		// Stream-ul a primit o intrare noua, deci cheia a fost modificata.
+		touchKey(key)
+
 		// Daca exista clienti blocati, ii anunt ca au venit date noi
 		StreamBlManager.Mu.Lock()
 		waiters := StreamBlManager.Waiting[key]

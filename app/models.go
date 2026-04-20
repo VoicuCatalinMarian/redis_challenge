@@ -53,10 +53,22 @@ type Stream struct {
 type TransactionState struct {
     inTransaction   bool
     queue           [][]string
+    watchedKeys     map[string]int64
 }
 
 // Structura ce reprezinta un wrapper peste nett.Conn ce face ca serverul sa scrie in memorie
 type MockConn struct {
     net.Conn
     Buffer      []byte
+}
+
+// Structura ce gestioneaza versiunea cheilor
+type KeyVersionManager struct {
+    Mu       sync.Mutex
+    Versions map[string]int64
+}
+
+// Instanta globala folosita de tot serverul
+var KeyVersions = &KeyVersionManager{
+    Versions: make(map[string]int64),
 }

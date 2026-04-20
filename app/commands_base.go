@@ -39,6 +39,10 @@ func handleBaseCommands(command string, parts []string, conn net.Conn, store *sy
 			}
 
 			store.Store(key, entry)
+
+			// Orice SET este o modificare a cheii, WATCH trebuie sa observe ca aceasta cheie a fost atinsa
+			touchKey(key)
+
 			conn.Write([]byte("+OK\r\n"))
 		}
 

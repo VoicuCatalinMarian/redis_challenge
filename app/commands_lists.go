@@ -58,6 +58,9 @@ func handleListCommands(command string, parts []string, conn net.Conn, store *sy
 			}
 
 			store.Store(key, ValueWithExpiry{Value: list, Type: "list"})
+
+			// Lista a fost modificata, deci crestem versiunea cheii.
+			touchKey(key)
 		}
 
 		conn.Write([]byte(ToInteger(newLen)))
@@ -128,6 +131,9 @@ func handleListCommands(command string, parts []string, conn net.Conn, store *sy
 		results := list[:count]
 		store.Store(key, ValueWithExpiry{Value: list[count:], Type: "list"})
 
+		// LPOP modifica structura listei, deci cheia trebuie marcata ca atinsa
+		touchKey(key)
+
 		if !hasCount {
 			conn.Write([]byte(ToBulkString(results[0])))
 		} else {
@@ -145,6 +151,10 @@ func handleListCommands(command string, parts []string, conn net.Conn, store *sy
 			if len(list) > 0 {
 				element := list[0]
 				store.Store(key, ValueWithExpiry{Value: list[1:], Type: "list"})
+
+				// BLPOP modifica structura listei, deci cheia trebuie marcata ca atinsa
+				touchKey(key)
+
 				conn.Write([]byte(ToArray([]any{key, element})))
 				return
 			}

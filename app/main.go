@@ -53,6 +53,7 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
     state := &TransactionState{
         inTransaction:  false,
         queue:          [][]string{},
+        watchedKeys:    make(map[string]int64),
     }
 
     for {
@@ -66,7 +67,7 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
         command := strings.ToUpper(parts[2])
 
         // Logica de tranzactii, lista de comenzi excluse din coada
-        exceptions := []string{"EXEC", "MULTI", "DISCARD", "WATCH"}
+        exceptions := []string{"EXEC", "MULTI", "DISCARD", "WATCH", "UNWATCH"}
         if state.inTransaction && !slices.Contains(exceptions, command){
             aux := make([]string, len(parts))
             copy(aux, parts)

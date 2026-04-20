@@ -81,13 +81,54 @@ func (m *MockConn) Write(b []byte) (int, error) {
 // Un ruter folosit pentru comanda EXEC, apeleaza handler-ele comenzilor salvate in coada, trecandu-le MockConn
 func executeQueue(command string, parts []string, mock *MockConn, store *sync.Map, state *TransactionState) {
     switch command {
-        case "SET", "GET":
-		handleBaseCommands(command, parts, mock, store)
+    case "SET", "GET", "PING", "ECHO":
+        handleBaseCommands(command, parts, mock, store)
 
-    case "INCR":
-		handleTransactionCommands(command, parts, mock, store, state)
+    case "INCR", "MULTI", "EXEC", "DISCARD":
+        handleTransactionCommands(command, parts, mock, store, state)
 
     case "WATCH", "UNWATCH":
         handleOptimisticLockingCommands(command, parts, mock, store, state)
-	}
+
+    case "RPUSH", "LPUSH", "LPOP", "LLEN", "LRANGE", "BLPOP":
+        handleListCommands(command, parts, mock, store)
+
+    case "TYPE", "XADD", "XRANGE", "XREAD":
+        handleStreamCommands(command, parts, mock, store)
+    }
+}
+
+// Marcheaza o cheie ca fiind modificata
+func touchKey(key string) {
+    KeyVersions.Mu.Lock()
+    defer KeyVersions.Mu.Unlock()
+
+    KeyVersions.Versions[key]++
+}
+
+// Returneaza versiunea curenta a unei chei, daca cheia nu a fost niciodata modificata, intoarcem 0
+func getKeyVersion(key string) int64 {
+    KeyVersions.Mu.Lock()
+    defer KeyVersions.Mu.Unlock()
+
+    return KeyVersions.Versions[key]
+}
+
+// Verifica daca cel putin una dintre cheile urmarite prin WATCH a fost modificata dupa momentul WATCH
+func watchedKeysModified(state *TransactionState) bool {
+    for key, watchedVersion := range state.watchedKeys {
+        currentVersion := getKeyVersion(key)
+
+        // Compar versiunea salvata la Watch cu versiunea curenta, daca sunt diferite, anulez tranzactia
+        if currentVersion != watchedVersion {
+            return true
+        }
+    }
+
+    return false
+}
+
+// Reseteaza complet starea WATCH a conexiunii curente
+func clearWatchState(state *TransactionState) {
+    state.watchedKeys = make(map[string]int64)
 }
