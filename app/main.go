@@ -128,7 +128,7 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
         case "WATCH", "UNWATCH":
             handleOptimisticLockingCommands(command, parts, conn, store, state)
 
-        case "CONFIG":
+        case "CONFIG", "KEYS":
             handleRDBPersistence(command, parts, conn)
 
         default:

@@ -96,7 +96,7 @@ func executeQueue(command string, parts []string, mock *MockConn, store *sync.Ma
     case "TYPE", "XADD", "XRANGE", "XREAD":
         handleStreamCommands(command, parts, mock, store)
 
-    case "CONFIG":
+    case "CONFIG", "KEYS":
         handleRDBPersistence(command, parts, mock)
     }
 }

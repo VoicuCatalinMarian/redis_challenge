@@ -33,6 +33,8 @@ func handleRDBPersistence(command string, parts []string, conn net.Conn) {
 				conn.Write([]byte("*0\r\n"))
 			}
 		}
-
+	
+	case "KEYS":
+		
 	}
 }
