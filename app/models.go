@@ -72,3 +72,15 @@ type KeyVersionManager struct {
 var KeyVersions = &KeyVersionManager{
     Versions: make(map[string]int64),
 }
+
+// Configuratie server Redis (pentru RDB persistence)
+type ServerConfig struct {
+	Dir        string
+	DBFilename string
+}
+
+// Configuratie globala a serverului
+var Config = &ServerConfig{
+	Dir:        "",
+	DBFilename: "",
+}

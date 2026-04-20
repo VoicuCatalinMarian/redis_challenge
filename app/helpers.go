@@ -95,6 +95,9 @@ func executeQueue(command string, parts []string, mock *MockConn, store *sync.Ma
 
     case "TYPE", "XADD", "XRANGE", "XREAD":
         handleStreamCommands(command, parts, mock, store)
+
+    case "CONFIG":
+        handleRDBPersistence(command, parts, mock)
     }
 }
 
@@ -131,4 +134,9 @@ func watchedKeysModified(state *TransactionState) bool {
 // Reseteaza complet starea WATCH a conexiunii curente
 func clearWatchState(state *TransactionState) {
     state.watchedKeys = make(map[string]int64)
+}
+
+// Returneaza lungimea unui string
+func stringLength(s string) string {
+	return strconv.Itoa(len(s))
 }

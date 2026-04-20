@@ -10,6 +10,28 @@ import (
 )
 
 func main() {
+    // Parse argumentele primite:
+	// ./your_program.sh --dir /tmp/redis-files --dbfilename dump.rdb
+	args := os.Args
+
+    for i := 1; i < len(args); i++ {
+
+		switch args[i] {
+
+		case "--dir":
+			if i+1 < len(args) {
+				Config.Dir = args[i+1]
+				i++
+			}
+
+		case "--dbfilename":
+			if i+1 < len(args) {
+				Config.DBFilename = args[i+1]
+				i++
+			}
+		}
+	}
+
     // Tabela de hash folosita pentru utilizarea concurenta din mai multe goroutine
 	var store sync.Map
 
@@ -105,6 +127,9 @@ func handleConnection(conn net.Conn, store *sync.Map, currentUser *User) {
 
         case "WATCH", "UNWATCH":
             handleOptimisticLockingCommands(command, parts, conn, store, state)
+
+        case "CONFIG":
+            handleRDBPersistence(command, parts, conn)
 
         default:
             conn.Write([]byte("-ERR unknown command\r\n"))
